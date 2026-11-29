@@ -33,7 +33,9 @@
           "image": "./assets/images/app_logo.png",
           "imageWidth": 90
         }
-      ]
+      ],
+      "expo-sharing",
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true,
