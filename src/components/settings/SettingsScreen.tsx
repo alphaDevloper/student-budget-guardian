@@ -12,6 +12,7 @@ import { colors } from '@/theme/colors';
 import Constants from 'expo-constants';
 import {
     Bell,
+    FileText,
     HelpCircle,
     Info,
     LogOut,
@@ -23,6 +24,7 @@ import { useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import BudgetGoalsModal from './BudgetGoalsModal';
+import ExportReportModal from './ExportReportModal';
 import ProfileCard from './ProfileCard';
 import ProfileEditModal from './ProfileEditModal';
 import SettingsItem from './SettingsItem';
@@ -51,6 +53,7 @@ export default function SettingsScreen({
 
   const [isBudgetGoalsVisible, setIsBudgetGoalsVisible] = useState(false);
   const [isProfileEditVisible, setIsProfileEditVisible] = useState(false);
+  const [isExportReportVisible, setIsExportReportVisible] = useState(false);
 
   const appVersion = Constants.expoConfig?.version ?? '1.0.0';
   const appearanceLabel = appearanceMode === 'dark' ? 'Dark' : 'Light';
@@ -176,6 +179,14 @@ export default function SettingsScreen({
           />
 
           <SettingsItem
+            icon={<FileText size={19} color={colors.brightBlue} />}
+            iconBgColor={colors.badge.infoBg}
+            title="Export Monthly Report"
+            subtitle="Download or share PDF summary"
+            onPress={() => setIsExportReportVisible(true)}
+          />
+
+          <SettingsItem
             icon={<Bell size={19} color={colors.danger} />}
             iconBgColor={colors.badge.dangerBg}
             title="Notifications"
@@ -251,6 +262,11 @@ export default function SettingsScreen({
       <ProfileEditModal
         visible={isProfileEditVisible}
         onClose={() => setIsProfileEditVisible(false)}
+      />
+
+      <ExportReportModal
+        visible={isExportReportVisible}
+        onClose={() => setIsExportReportVisible(false)}
       />
     </SafeAreaView>
   );
