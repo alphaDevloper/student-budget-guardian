@@ -1,18 +1,14 @@
-import { Image } from 'react-native';
-import { Asset } from 'expo-asset';
-import { File, Paths } from 'expo-file-system';
-import * as Print from 'expo-print';
-import * as Sharing from 'expo-sharing';
-import { IMAGES } from '@/constants/images';
-import { getCategoryById } from '@/data/categories';
-import { MonthlyBudget, Transaction } from '@/types/budget';
+import { IMAGES } from "@/constants/images";
+import { getCategoryById } from "@/data/categories";
+import { MonthlyBudget, Transaction } from "@/types/budget";
+import { Image } from "react-native";
 import {
   calculateBudgetUtilization,
   calculateCategoryBreakdown,
   calculateRemainingBudget,
   calculateTotalExpenses,
   calculateTotalIncome,
-} from './calculations';
+} from "./calculations";
 
 export interface ReportMonthOption {
   key: string;
@@ -51,45 +47,46 @@ export interface MonthlyReportSummary {
 }
 
 const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
 ];
 
 const SHORT_MONTH_NAMES = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
 ];
 
 const escapeHtml = (value: string): string =>
   value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 
 export const formatReportMonthLabel = (month: number, year: number): string => {
-  const monthName = MONTH_NAMES[Math.max(0, Math.min(11, month - 1))] || 'Month';
+  const monthName =
+    MONTH_NAMES[Math.max(0, Math.min(11, month - 1))] || "Month";
   return `${monthName} ${year}`;
 };
 
@@ -97,7 +94,7 @@ export const formatReportMonthLabel = (month: number, year: number): string => {
  * Collects unique months from transactions plus recent 6 months for selection.
  */
 export const getAvailableReportMonths = (
-  transactions: Transaction[]
+  transactions: Transaction[],
 ): ReportMonthOption[] => {
   const map = new Map<string, ReportMonthOption>();
   const now = new Date();
@@ -107,7 +104,7 @@ export const getAvailableReportMonths = (
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const month = d.getMonth() + 1;
     const year = d.getFullYear();
-    const key = `${year}-${String(month).padStart(2, '0')}`;
+    const key = `${year}-${String(month).padStart(2, "0")}`;
     map.set(key, {
       key,
       month,
@@ -122,7 +119,7 @@ export const getAvailableReportMonths = (
     if (isNaN(d.getTime())) return;
     const month = d.getMonth() + 1;
     const year = d.getFullYear();
-    const key = `${year}-${String(month).padStart(2, '0')}`;
+    const key = `${year}-${String(month).padStart(2, "0")}`;
     if (!map.has(key)) {
       map.set(key, {
         key,
@@ -142,7 +139,7 @@ export const getAvailableReportMonths = (
 export const filterTransactionsByMonth = (
   transactions: Transaction[],
   month: number,
-  year: number
+  year: number,
 ): Transaction[] => {
   return transactions.filter((tx) => {
     const d = new Date(tx.date);
@@ -160,7 +157,10 @@ export const buildMonthlyReportSummary = ({
   expenses,
   incomes,
   monthlyBudget,
-}: Omit<MonthlyReportParams, 'studentName' | 'currencyPrefix'>): MonthlyReportSummary => {
+}: Omit<
+  MonthlyReportParams,
+  "studentName" | "currencyPrefix"
+>): MonthlyReportSummary => {
   const monthExpenses = filterTransactionsByMonth(expenses, month, year);
   const monthIncomes = filterTransactionsByMonth(incomes, month, year);
 
@@ -168,7 +168,10 @@ export const buildMonthlyReportSummary = ({
   const totalExpenses = calculateTotalExpenses(monthExpenses);
   const totalIncome = calculateTotalIncome(monthIncomes);
   const remainingBalance = calculateRemainingBudget(totalBudget, totalExpenses);
-  const utilizationPercent = calculateBudgetUtilization(totalBudget, totalExpenses);
+  const utilizationPercent = calculateBudgetUtilization(
+    totalBudget,
+    totalExpenses,
+  );
 
   const spendingByCategory = calculateCategoryBreakdown(monthExpenses);
   const categoryIds = new Set<string>(Object.keys(spendingByCategory));
@@ -201,7 +204,7 @@ export const buildMonthlyReportSummary = ({
     .sort((a, b) => b.spent - a.spent);
 
   const allMonthTransactions = [...monthExpenses, ...monthIncomes].sort(
-    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
   );
 
   return {
@@ -218,7 +221,7 @@ export const buildMonthlyReportSummary = ({
 };
 
 const uint8ArrayToBase64 = (bytes: Uint8Array): string => {
-  let binary = '';
+  let binary = "";
   const chunkSize = 0x8000;
   for (let i = 0; i < bytes.length; i += chunkSize) {
     const chunk = bytes.subarray(i, i + chunkSize);
@@ -244,6 +247,7 @@ const getAppLogoDataUri = async (): Promise<string | null> => {
   }
 
   try {
+    const { Asset } = await import("expo-asset");
     const asset = Asset.fromModule(IMAGES.appLogo);
     await asset.downloadAsync();
     if (asset.localUri) candidateUris.push(asset.localUri);
@@ -254,8 +258,9 @@ const getAppLogoDataUri = async (): Promise<string | null> => {
 
   // 1. Try reading local file URI directly via expo-file-system
   for (const uri of candidateUris) {
-    if (uri.startsWith('file://')) {
+    if (uri.startsWith("file://")) {
       try {
+        const { File } = await import("expo-file-system");
         const file = new File(uri);
         const base64 = await file.base64();
         if (base64) {
@@ -269,9 +274,10 @@ const getAppLogoDataUri = async (): Promise<string | null> => {
 
   // 2. Try caching remote/dev server URI to Paths.cache
   for (const uri of candidateUris) {
-    if (uri.startsWith('http://') || uri.startsWith('https://')) {
+    if (uri.startsWith("http://") || uri.startsWith("https://")) {
       try {
-        const cachedLogo = new File(Paths.cache, 'sbg_report_logo.png');
+        const { File, Paths } = await import("expo-file-system");
+        const cachedLogo = new File(Paths.cache, "sbg_report_logo.png");
         if (cachedLogo.exists) {
           cachedLogo.delete();
         }
@@ -309,16 +315,18 @@ const formatMoney = (amount: number, currencyPrefix: string): string => {
     minimumFractionDigits: safe % 1 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
   });
-  return safe < 0 ? `-${currencyPrefix}${formatted}` : `${currencyPrefix}${formatted}`;
+  return safe < 0
+    ? `-${currencyPrefix}${formatted}`
+    : `${currencyPrefix}${formatted}`;
 };
 
 const formatTxDate = (isoDate: string): string => {
   const d = new Date(isoDate);
   if (isNaN(d.getTime())) return isoDate;
-  return d.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
+  return d.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
   });
 };
 
@@ -326,30 +334,33 @@ const formatTxDate = (isoDate: string): string => {
  * Builds the styled multi-page HTML document for the monthly PDF report.
  */
 export const buildMonthlyReportHtml = async (
-  params: MonthlyReportParams
+  params: MonthlyReportParams,
 ): Promise<string> => {
   const summary = buildMonthlyReportSummary(params);
   const { studentName, currencyPrefix } = params;
   const logoUri = await getAppLogoDataUri();
 
-  const generatedDate = new Date().toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
+  const generatedDate = new Date().toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
   });
 
-  const displayName = studentName.trim() || 'Student';
+  const displayName = studentName.trim() || "Student";
   const isOverBudget = summary.remainingBalance < 0;
-  const remainingColor = isOverBudget ? '#FF5B65' : '#20D997';
-  const progressBarWidth = Math.min(100, Math.round(summary.utilizationPercent));
+  const remainingColor = isOverBudget ? "#FF5B65" : "#20D997";
+  const progressBarWidth = Math.min(
+    100,
+    Math.round(summary.utilizationPercent),
+  );
   const progressBarColor =
     summary.utilizationPercent > 100
-      ? '#FF5B65'
+      ? "#FF5B65"
       : summary.utilizationPercent >= 80
-      ? '#FF9F43'
-      : '#168CFF';
+        ? "#FF9F43"
+        : "#168CFF";
 
   const logoHtml = logoUri
     ? `<img src="${logoUri}" alt="Student Budget Guardian" class="logo-img" />`
@@ -368,19 +379,21 @@ export const buildMonthlyReportHtml = async (
             </div>
           </td>
           <td class="num">${
-            cat.allocated > 0 ? escapeHtml(formatMoney(cat.allocated, currencyPrefix)) : '—'
+            cat.allocated > 0
+              ? escapeHtml(formatMoney(cat.allocated, currencyPrefix))
+              : "—"
           }</td>
           <td class="num strong">${escapeHtml(formatMoney(cat.spent, currencyPrefix))}</td>
           <td class="num">
             <span class="pct-pill">${cat.percentageOfSpent}%</span>
           </td>
-        </tr>`
+        </tr>`,
           )
-          .join('')
+          .join("")
       : `
         <tr>
           <td colspan="4" class="empty-cell">No category spending recorded for ${escapeHtml(
-            summary.monthLabel
+            summary.monthLabel,
           )}.</td>
         </tr>`;
 
@@ -389,12 +402,12 @@ export const buildMonthlyReportHtml = async (
       ? summary.transactions
           .map((tx) => {
             const cat = getCategoryById(tx.categoryId);
-            const isIncome = tx.type === 'income';
-            const amountText = `${isIncome ? '+' : '-'}${formatMoney(
+            const isIncome = tx.type === "income";
+            const amountText = `${isIncome ? "+" : "-"}${formatMoney(
               tx.amount,
-              currencyPrefix
+              currencyPrefix,
             )}`;
-            const amountClass = isIncome ? 'amt-income' : 'amt-expense';
+            const amountClass = isIncome ? "amt-income" : "amt-expense";
 
             return `
         <tr>
@@ -404,14 +417,14 @@ export const buildMonthlyReportHtml = async (
             ${
               tx.note && tx.note !== tx.title
                 ? `<div class="tx-note">${escapeHtml(tx.note)}</div>`
-                : ''
+                : ""
             }
           </td>
           <td>
             <span class="cat-badge" style="border-color: ${escapeHtml(
-              cat.color
+              cat.color,
             )}40; color: ${escapeHtml(cat.color)}; background-color: ${escapeHtml(
-              cat.color
+              cat.color,
             )}15;">
               ${escapeHtml(cat.name)}
             </span>
@@ -419,11 +432,11 @@ export const buildMonthlyReportHtml = async (
           <td class="num ${amountClass}">${escapeHtml(amountText)}</td>
         </tr>`;
           })
-          .join('')
+          .join("")
       : `
         <tr>
           <td colspan="4" class="empty-cell">No transactions recorded for ${escapeHtml(
-            summary.monthLabel
+            summary.monthLabel,
           )}.</td>
         </tr>`;
 
@@ -720,25 +733,25 @@ export const buildMonthlyReportHtml = async (
       <div class="kpi-card">
         <div class="kpi-label">Monthly Budget</div>
         <div class="kpi-value" style="color: #168CFF;">${escapeHtml(
-          formatMoney(summary.totalBudget, currencyPrefix)
+          formatMoney(summary.totalBudget, currencyPrefix),
         )}</div>
         <div class="kpi-sub">Spending limit</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Total Expenses</div>
         <div class="kpi-value" style="color: #FF5B65;">${escapeHtml(
-          formatMoney(summary.totalExpenses, currencyPrefix)
+          formatMoney(summary.totalExpenses, currencyPrefix),
         )}</div>
         <div class="kpi-sub">${summary.transactionCount} transaction${
-    summary.transactionCount === 1 ? '' : 's'
-  }</div>
+          summary.transactionCount === 1 ? "" : "s"
+        }</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Remaining Balance</div>
         <div class="kpi-value" style="color: ${remainingColor};">${escapeHtml(
-          formatMoney(summary.remainingBalance, currencyPrefix)
+          formatMoney(summary.remainingBalance, currencyPrefix),
         )}</div>
-        <div class="kpi-sub">${isOverBudget ? 'Over budget' : 'Available'}</div>
+        <div class="kpi-sub">${isOverBudget ? "Over budget" : "Available"}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Budget Used</div>
@@ -754,8 +767,8 @@ export const buildMonthlyReportHtml = async (
       <div class="section-header">
         <div class="section-title">Category-Wise Spending Breakdown</div>
         <div class="section-count">${summary.categoryRows.length} active categor${
-    summary.categoryRows.length === 1 ? 'y' : 'ies'
-  }</div>
+          summary.categoryRows.length === 1 ? "y" : "ies"
+        }</div>
       </div>
       <table>
         <thead>
@@ -777,8 +790,8 @@ export const buildMonthlyReportHtml = async (
       <div class="section-header">
         <div class="section-title">Transaction History</div>
         <div class="section-count">${summary.transactions.length} record${
-    summary.transactions.length === 1 ? '' : 's'
-  }</div>
+          summary.transactions.length === 1 ? "" : "s"
+        }</div>
       </div>
       <table>
         <thead>
@@ -807,8 +820,9 @@ export const buildMonthlyReportHtml = async (
  * Opens the native print / PDF preview dialog for the selected month's report.
  */
 export const previewMonthlyReportPdf = async (
-  params: MonthlyReportParams
+  params: MonthlyReportParams,
 ): Promise<void> => {
+  const Print = await import("expo-print");
   const html = await buildMonthlyReportHtml(params);
   await Print.printAsync({ html });
 };
@@ -826,13 +840,15 @@ const base64ToUint8Array = (base64: string): Uint8Array => {
  * Generates a PDF file for the selected month and opens the native share/download sheet.
  */
 export const exportAndShareMonthlyReportPdf = async (
-  params: MonthlyReportParams
+  params: MonthlyReportParams,
 ): Promise<string> => {
+  const Print = await import("expo-print");
+  const Sharing = await import("expo-sharing");
   const html = await buildMonthlyReportHtml(params);
   const { uri, base64 } = await Print.printToFileAsync({ html, base64: true });
 
   const shortMonth =
-    SHORT_MONTH_NAMES[Math.max(0, Math.min(11, params.month - 1))] || 'Month';
+    SHORT_MONTH_NAMES[Math.max(0, Math.min(11, params.month - 1))] || "Month";
   const fileName = `Student-Budget-Report-${shortMonth}-${params.year}.pdf`;
 
   let shareUri = uri;
@@ -841,6 +857,7 @@ export const exportAndShareMonthlyReportPdf = async (
   // always has READ permission in both Expo Go and production APKs.
   if (base64) {
     try {
+      const { File, Paths } = await import("expo-file-system");
       const targetFile = new File(Paths.document, fileName);
       if (targetFile.exists) {
         targetFile.delete();
@@ -853,7 +870,7 @@ export const exportAndShareMonthlyReportPdf = async (
     }
   }
 
-  const normalizedUri = shareUri.startsWith('file://')
+  const normalizedUri = shareUri.startsWith("file://")
     ? shareUri
     : `file://${shareUri}`;
 
@@ -865,8 +882,8 @@ export const exportAndShareMonthlyReportPdf = async (
 
   try {
     await Sharing.shareAsync(normalizedUri, {
-      UTI: '.pdf',
-      mimeType: 'application/pdf',
+      UTI: ".pdf",
+      mimeType: "application/pdf",
       dialogTitle: `Share ${formatReportMonthLabel(params.month, params.year)} Report`,
     });
   } catch {
