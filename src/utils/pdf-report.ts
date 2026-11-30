@@ -12,13 +12,13 @@ import {
 
 export interface ReportMonthOption {
   key: string;
-  month: number; // 1 - 12
+  month: number;
   year: number;
   label: string;
 }
 
 export interface MonthlyReportParams {
-  month: number; // 1 - 12
+  month: number;
   year: number;
   expenses: Transaction[];
   incomes: Transaction[];
@@ -90,16 +90,12 @@ export const formatReportMonthLabel = (month: number, year: number): string => {
   return `${monthName} ${year}`;
 };
 
-/**
- * Collects unique months from transactions plus recent 6 months for selection.
- */
 export const getAvailableReportMonths = (
   transactions: Transaction[],
 ): ReportMonthOption[] => {
   const map = new Map<string, ReportMonthOption>();
   const now = new Date();
 
-  // Always include the last 6 months so users can pick recent periods
   for (let i = 0; i < 6; i++) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const month = d.getMonth() + 1;
@@ -113,7 +109,6 @@ export const getAvailableReportMonths = (
     });
   }
 
-  // Include any additional months present in recorded transactions
   transactions.forEach((tx) => {
     const d = new Date(tx.date);
     if (isNaN(d.getTime())) return;
@@ -133,9 +128,6 @@ export const getAvailableReportMonths = (
   return Array.from(map.values()).sort((a, b) => b.key.localeCompare(a.key));
 };
 
-/**
- * Filters transactions to a specific month (1-12) and year.
- */
 export const filterTransactionsByMonth = (
   transactions: Transaction[],
   month: number,
@@ -148,9 +140,6 @@ export const filterTransactionsByMonth = (
   });
 };
 
-/**
- * Computes accurate monthly financial summary and category breakdown for the report.
- */
 export const buildMonthlyReportSummary = ({
   month,
   year,
@@ -176,9 +165,7 @@ export const buildMonthlyReportSummary = ({
   const spendingByCategory = calculateCategoryBreakdown(monthExpenses);
   const categoryIds = new Set<string>(Object.keys(spendingByCategory));
   monthlyBudget?.categoryBudgets?.forEach((cb) => {
-    if (cb.allocatedAmount > 0) {
-      categoryIds.add(cb.categoryId);
-    }
+    if (cb.allocatedAmount > 0) categoryIds.add(cb.categoryId);
   });
 
   const categoryRows = Array.from(categoryIds)
@@ -190,7 +177,6 @@ export const buildMonthlyReportSummary = ({
           ?.allocatedAmount || 0;
       const percentageOfSpent =
         totalExpenses > 0 ? Math.round((spent / totalExpenses) * 100) : 0;
-
       return {
         id: catId,
         name: cat.name,
@@ -230,20 +216,14 @@ const uint8ArrayToBase64 = (bytes: Uint8Array): string => {
   return btoa(binary);
 };
 
-/**
- * Resolves the centralized app logo asset (assets/images/app_logo.png) into a base64 data URI
- * so it renders reliably inside the PDF in both Expo Go and production APKs.
- */
 const getAppLogoDataUri = async (): Promise<string | null> => {
   const candidateUris: string[] = [];
 
   try {
     const resolved = Image.resolveAssetSource?.(IMAGES.appLogo);
-    if (resolved?.uri) {
-      candidateUris.push(resolved.uri);
-    }
+    if (resolved?.uri) candidateUris.push(resolved.uri);
   } catch {
-    // Ignore if resolveAssetSource is unavailable
+    // ignore
   }
 
   try {
@@ -253,56 +233,53 @@ const getAppLogoDataUri = async (): Promise<string | null> => {
     if (asset.localUri) candidateUris.push(asset.localUri);
     if (asset.uri) candidateUris.push(asset.uri);
   } catch {
-    // Ignore if AssetRegistry is unavailable in this runtime
+    // ignore
   }
 
-  // 1. Try reading local file URI directly via expo-file-system
+  // 1. Try reading local file URI via FileSystem legacy API
   for (const uri of candidateUris) {
     if (uri.startsWith("file://")) {
       try {
-        const { File } = await import("expo-file-system");
-        const file = new File(uri);
-        const base64 = await file.base64();
-        if (base64) {
-          return `data:image/png;base64,${base64}`;
-        }
+        const FileSystem = await import("expo-file-system/legacy");
+        const base64 = await FileSystem.readAsStringAsync(uri, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        if (base64) return `data:image/png;base64,${base64}`;
       } catch {
-        // Try next strategy
+        // try next
       }
     }
   }
 
-  // 2. Try caching remote/dev server URI to Paths.cache
+  // 2. Try downloading remote URI to cache
   for (const uri of candidateUris) {
     if (uri.startsWith("http://") || uri.startsWith("https://")) {
       try {
-        const { File, Paths } = await import("expo-file-system");
-        const cachedLogo = new File(Paths.cache, "sbg_report_logo.png");
-        if (cachedLogo.exists) {
-          cachedLogo.delete();
-        }
-        const downloaded = await File.downloadFileAsync(uri, cachedLogo);
-        const base64 = await downloaded.base64();
-        if (base64) {
-          return `data:image/png;base64,${base64}`;
-        }
+        const FileSystem = await import("expo-file-system/legacy");
+        const cachedUri =
+          (FileSystem.cacheDirectory ?? "") + "sbg_report_logo.png";
+        const info = await FileSystem.getInfoAsync(cachedUri);
+        if (info.exists) await FileSystem.deleteAsync(cachedUri);
+        await FileSystem.downloadAsync(uri, cachedUri);
+        const base64 = await FileSystem.readAsStringAsync(cachedUri, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        if (base64) return `data:image/png;base64,${base64}`;
       } catch {
-        // Try fetch fallback
+        // try next
       }
     }
   }
 
-  // 3. Fallback: fetch arrayBuffer (handles android_asset / bundler URLs)
+  // 3. Fallback: fetch arrayBuffer
   for (const uri of candidateUris) {
     try {
       const response = await fetch(uri);
       const buffer = await response.arrayBuffer();
       const base64 = uint8ArrayToBase64(new Uint8Array(buffer));
-      if (base64) {
-        return `data:image/png;base64,${base64}`;
-      }
+      if (base64) return `data:image/png;base64,${base64}`;
     } catch {
-      // Try next candidate
+      // try next
     }
   }
 
@@ -330,9 +307,6 @@ const formatTxDate = (isoDate: string): string => {
   });
 };
 
-/**
- * Builds the styled multi-page HTML document for the monthly PDF report.
- */
 export const buildMonthlyReportHtml = async (
   params: MonthlyReportParams,
 ): Promise<string> => {
@@ -378,24 +352,13 @@ export const buildMonthlyReportHtml = async (
               <span class="cat-name">${escapeHtml(cat.name)}</span>
             </div>
           </td>
-          <td class="num">${
-            cat.allocated > 0
-              ? escapeHtml(formatMoney(cat.allocated, currencyPrefix))
-              : "—"
-          }</td>
+          <td class="num">${cat.allocated > 0 ? escapeHtml(formatMoney(cat.allocated, currencyPrefix)) : "—"}</td>
           <td class="num strong">${escapeHtml(formatMoney(cat.spent, currencyPrefix))}</td>
-          <td class="num">
-            <span class="pct-pill">${cat.percentageOfSpent}%</span>
-          </td>
+          <td class="num"><span class="pct-pill">${cat.percentageOfSpent}%</span></td>
         </tr>`,
           )
           .join("")
-      : `
-        <tr>
-          <td colspan="4" class="empty-cell">No category spending recorded for ${escapeHtml(
-            summary.monthLabel,
-          )}.</td>
-        </tr>`;
+      : `<tr><td colspan="4" class="empty-cell">No category spending recorded for ${escapeHtml(summary.monthLabel)}.</td></tr>`;
 
   const transactionRowsHtml =
     summary.transactions.length > 0
@@ -403,29 +366,17 @@ export const buildMonthlyReportHtml = async (
           .map((tx) => {
             const cat = getCategoryById(tx.categoryId);
             const isIncome = tx.type === "income";
-            const amountText = `${isIncome ? "+" : "-"}${formatMoney(
-              tx.amount,
-              currencyPrefix,
-            )}`;
+            const amountText = `${isIncome ? "+" : "-"}${formatMoney(tx.amount, currencyPrefix)}`;
             const amountClass = isIncome ? "amt-income" : "amt-expense";
-
             return `
         <tr>
           <td class="date-cell">${escapeHtml(formatTxDate(tx.date))}</td>
           <td>
             <div class="tx-title">${escapeHtml(tx.title)}</div>
-            ${
-              tx.note && tx.note !== tx.title
-                ? `<div class="tx-note">${escapeHtml(tx.note)}</div>`
-                : ""
-            }
+            ${tx.note && tx.note !== tx.title ? `<div class="tx-note">${escapeHtml(tx.note)}</div>` : ""}
           </td>
           <td>
-            <span class="cat-badge" style="border-color: ${escapeHtml(
-              cat.color,
-            )}40; color: ${escapeHtml(cat.color)}; background-color: ${escapeHtml(
-              cat.color,
-            )}15;">
+            <span class="cat-badge" style="border-color: ${escapeHtml(cat.color)}40; color: ${escapeHtml(cat.color)}; background-color: ${escapeHtml(cat.color)}15;">
               ${escapeHtml(cat.name)}
             </span>
           </td>
@@ -433,12 +384,7 @@ export const buildMonthlyReportHtml = async (
         </tr>`;
           })
           .join("")
-      : `
-        <tr>
-          <td colspan="4" class="empty-cell">No transactions recorded for ${escapeHtml(
-            summary.monthLabel,
-          )}.</td>
-        </tr>`;
+      : `<tr><td colspan="4" class="empty-cell">No transactions recorded for ${escapeHtml(summary.monthLabel)}.</td></tr>`;
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -447,273 +393,55 @@ export const buildMonthlyReportHtml = async (
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Student Budget Guardian - ${escapeHtml(summary.monthLabel)}</title>
   <style>
-    @page {
-      size: A4;
-      margin: 16mm 14mm;
-    }
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      background-color: #050D1C;
-      color: #FFFFFF;
-      -webkit-print-color-adjust: exact;
-      print-color-adjust: exact;
-      font-size: 12px;
-      line-height: 1.5;
-    }
-    .page-wrapper {
-      background-color: #050D1C;
-      padding: 4px;
-    }
-    .header-card {
-      background: linear-gradient(135deg, #0A2552 0%, #071329 100%);
-      border: 1px solid #263754;
-      border-radius: 16px;
-      padding: 20px 22px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 18px;
-    }
-    .brand-row {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-    }
-    .logo-img {
-      width: 48px;
-      height: 48px;
-      object-fit: contain;
-      border-radius: 10px;
-    }
-    .logo-fallback {
-      width: 48px;
-      height: 48px;
-      border-radius: 12px;
-      background-color: #087BFF;
-      color: #FFFFFF;
-      font-weight: 800;
-      font-size: 16px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .brand-title {
-      font-size: 20px;
-      font-weight: 800;
-      color: #FFFFFF;
-      letter-spacing: -0.3px;
-    }
-    .brand-title span {
-      color: #168CFF;
-    }
-    .brand-subtitle {
-      font-size: 11px;
-      color: #8FA0C0;
-      margin-top: 2px;
-    }
-    .meta-right {
-      text-align: right;
-    }
-    .month-pill {
-      display: inline-block;
-      background-color: rgba(8, 123, 255, 0.18);
-      border: 1px solid rgba(22, 140, 255, 0.45);
-      color: #168CFF;
-      font-weight: 700;
-      font-size: 12px;
-      padding: 4px 12px;
-      border-radius: 999px;
-      margin-bottom: 6px;
-    }
-    .meta-text {
-      font-size: 10px;
-      color: #8FA0C0;
-    }
-    .summary-grid {
-      display: flex;
-      gap: 12px;
-      margin-bottom: 18px;
-      page-break-inside: avoid;
-      break-inside: avoid;
-    }
-    .kpi-card {
-      flex: 1;
-      background-color: #0B172E;
-      border: 1px solid #263754;
-      border-radius: 14px;
-      padding: 14px 16px;
-    }
-    .kpi-label {
-      font-size: 10px;
-      text-transform: uppercase;
-      letter-spacing: 0.6px;
-      color: #8FA0C0;
-      margin-bottom: 6px;
-    }
-    .kpi-value {
-      font-size: 18px;
-      font-weight: 800;
-      color: #FFFFFF;
-    }
-    .kpi-sub {
-      font-size: 10px;
-      color: #8FA0C0;
-      margin-top: 4px;
-    }
-    .progress-track {
-      height: 6px;
-      background-color: #111D35;
-      border-radius: 999px;
-      overflow: hidden;
-      margin-top: 8px;
-    }
-    .progress-fill {
-      height: 100%;
-      border-radius: 999px;
-    }
-    .section-card {
-      background-color: #0B172E;
-      border: 1px solid #263754;
-      border-radius: 16px;
-      padding: 16px 18px;
-      margin-bottom: 18px;
-    }
-    .section-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 12px;
-      padding-bottom: 8px;
-      border-bottom: 1px solid #192743;
-    }
-    .section-title {
-      font-size: 14px;
-      font-weight: 700;
-      color: #FFFFFF;
-    }
-    .section-count {
-      font-size: 11px;
-      color: #8FA0C0;
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-    }
-    thead {
-      display: table-header-group;
-    }
-    tr {
-      page-break-inside: avoid;
-      break-inside: avoid;
-    }
-    th {
-      text-align: left;
-      font-size: 10px;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      color: #8FA0C0;
-      padding: 8px 6px;
-      border-bottom: 1px solid #192743;
-    }
-    th.num, td.num {
-      text-align: right;
-    }
-    td {
-      padding: 9px 6px;
-      border-bottom: 1px solid #111D35;
-      vertical-align: middle;
-      color: #E2E8F0;
-      font-size: 11px;
-    }
-    tr:last-child td {
-      border-bottom: none;
-    }
-    .cat-cell {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .cat-dot {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      display: inline-block;
-    }
-    .cat-name {
-      font-weight: 600;
-      color: #FFFFFF;
-    }
-    .strong {
-      font-weight: 700;
-      color: #FFFFFF;
-    }
-    .pct-pill {
-      display: inline-block;
-      background-color: #111D35;
-      border: 1px solid #263754;
-      color: #8FA0C0;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 10px;
-      font-weight: 600;
-    }
-    .date-cell {
-      color: #8FA0C0;
-      white-space: nowrap;
-      width: 95px;
-    }
-    .tx-title {
-      font-weight: 600;
-      color: #FFFFFF;
-    }
-    .tx-note {
-      font-size: 10px;
-      color: #8FA0C0;
-      margin-top: 2px;
-    }
-    .cat-badge {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      border: 1px solid;
-      font-size: 10px;
-      font-weight: 600;
-      white-space: nowrap;
-    }
-    .amt-expense {
-      font-weight: 700;
-      color: #FF5B65;
-      white-space: nowrap;
-    }
-    .amt-income {
-      font-weight: 700;
-      color: #20D997;
-      white-space: nowrap;
-    }
-    .empty-cell {
-      text-align: center;
-      color: #8FA0C0;
-      padding: 18px 8px;
-      font-style: italic;
-    }
-    .footer {
-      text-align: center;
-      color: #5C7194;
-      font-size: 10px;
-      margin-top: 10px;
-      padding-top: 8px;
-      border-top: 1px solid #111D35;
-    }
+    @page { size: A4; margin: 16mm 14mm; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #050D1C; color: #FFFFFF; -webkit-print-color-adjust: exact; print-color-adjust: exact; font-size: 12px; line-height: 1.5; }
+    .page-wrapper { background-color: #050D1C; padding: 4px; }
+    .header-card { background: linear-gradient(135deg, #0A2552 0%, #071329 100%); border: 1px solid #263754; border-radius: 16px; padding: 20px 22px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+    .brand-row { display: flex; align-items: center; gap: 14px; }
+    .logo-img { width: 48px; height: 48px; object-fit: contain; border-radius: 10px; }
+    .logo-fallback { width: 48px; height: 48px; border-radius: 12px; background-color: #087BFF; color: #FFFFFF; font-weight: 800; font-size: 16px; display: flex; align-items: center; justify-content: center; }
+    .brand-title { font-size: 20px; font-weight: 800; color: #FFFFFF; letter-spacing: -0.3px; }
+    .brand-title span { color: #168CFF; }
+    .brand-subtitle { font-size: 11px; color: #8FA0C0; margin-top: 2px; }
+    .meta-right { text-align: right; }
+    .month-pill { display: inline-block; background-color: rgba(8,123,255,0.18); border: 1px solid rgba(22,140,255,0.45); color: #168CFF; font-weight: 700; font-size: 12px; padding: 4px 12px; border-radius: 999px; margin-bottom: 6px; }
+    .meta-text { font-size: 10px; color: #8FA0C0; }
+    .summary-grid { display: flex; gap: 12px; margin-bottom: 18px; page-break-inside: avoid; break-inside: avoid; }
+    .kpi-card { flex: 1; background-color: #0B172E; border: 1px solid #263754; border-radius: 14px; padding: 14px 16px; }
+    .kpi-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.6px; color: #8FA0C0; margin-bottom: 6px; }
+    .kpi-value { font-size: 18px; font-weight: 800; color: #FFFFFF; }
+    .kpi-sub { font-size: 10px; color: #8FA0C0; margin-top: 4px; }
+    .progress-track { height: 6px; background-color: #111D35; border-radius: 999px; overflow: hidden; margin-top: 8px; }
+    .progress-fill { height: 100%; border-radius: 999px; }
+    .section-card { background-color: #0B172E; border: 1px solid #263754; border-radius: 16px; padding: 16px 18px; margin-bottom: 18px; }
+    .section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #192743; }
+    .section-title { font-size: 14px; font-weight: 700; color: #FFFFFF; }
+    .section-count { font-size: 11px; color: #8FA0C0; }
+    table { width: 100%; border-collapse: collapse; }
+    thead { display: table-header-group; }
+    tr { page-break-inside: avoid; break-inside: avoid; }
+    th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: #8FA0C0; padding: 8px 6px; border-bottom: 1px solid #192743; }
+    th.num, td.num { text-align: right; }
+    td { padding: 9px 6px; border-bottom: 1px solid #111D35; vertical-align: middle; color: #E2E8F0; font-size: 11px; }
+    tr:last-child td { border-bottom: none; }
+    .cat-cell { display: flex; align-items: center; gap: 8px; }
+    .cat-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+    .cat-name { font-weight: 600; color: #FFFFFF; }
+    .strong { font-weight: 700; color: #FFFFFF; }
+    .pct-pill { display: inline-block; background-color: #111D35; border: 1px solid #263754; color: #8FA0C0; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 600; }
+    .date-cell { color: #8FA0C0; white-space: nowrap; width: 95px; }
+    .tx-title { font-weight: 600; color: #FFFFFF; }
+    .tx-note { font-size: 10px; color: #8FA0C0; margin-top: 2px; }
+    .cat-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; border: 1px solid; font-size: 10px; font-weight: 600; white-space: nowrap; }
+    .amt-expense { font-weight: 700; color: #FF5B65; white-space: nowrap; }
+    .amt-income { font-weight: 700; color: #20D997; white-space: nowrap; }
+    .empty-cell { text-align: center; color: #8FA0C0; padding: 18px 8px; font-style: italic; }
+    .footer { text-align: center; color: #5C7194; font-size: 10px; margin-top: 10px; padding-top: 8px; border-top: 1px solid #111D35; }
   </style>
 </head>
 <body>
   <div class="page-wrapper">
-    <!-- Header Banner -->
     <div class="header-card">
       <div class="brand-row">
         ${logoHtml}
@@ -728,29 +456,20 @@ export const buildMonthlyReportHtml = async (
       </div>
     </div>
 
-    <!-- Financial Summary Cards -->
     <div class="summary-grid">
       <div class="kpi-card">
         <div class="kpi-label">Monthly Budget</div>
-        <div class="kpi-value" style="color: #168CFF;">${escapeHtml(
-          formatMoney(summary.totalBudget, currencyPrefix),
-        )}</div>
+        <div class="kpi-value" style="color: #168CFF;">${escapeHtml(formatMoney(summary.totalBudget, currencyPrefix))}</div>
         <div class="kpi-sub">Spending limit</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Total Expenses</div>
-        <div class="kpi-value" style="color: #FF5B65;">${escapeHtml(
-          formatMoney(summary.totalExpenses, currencyPrefix),
-        )}</div>
-        <div class="kpi-sub">${summary.transactionCount} transaction${
-          summary.transactionCount === 1 ? "" : "s"
-        }</div>
+        <div class="kpi-value" style="color: #FF5B65;">${escapeHtml(formatMoney(summary.totalExpenses, currencyPrefix))}</div>
+        <div class="kpi-sub">${summary.transactionCount} transaction${summary.transactionCount === 1 ? "" : "s"}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Remaining Balance</div>
-        <div class="kpi-value" style="color: ${remainingColor};">${escapeHtml(
-          formatMoney(summary.remainingBalance, currencyPrefix),
-        )}</div>
+        <div class="kpi-value" style="color: ${remainingColor};">${escapeHtml(formatMoney(summary.remainingBalance, currencyPrefix))}</div>
         <div class="kpi-sub">${isOverBudget ? "Over budget" : "Available"}</div>
       </div>
       <div class="kpi-card">
@@ -762,63 +481,34 @@ export const buildMonthlyReportHtml = async (
       </div>
     </div>
 
-    <!-- Category Breakdown -->
     <div class="section-card">
       <div class="section-header">
         <div class="section-title">Category-Wise Spending Breakdown</div>
-        <div class="section-count">${summary.categoryRows.length} active categor${
-          summary.categoryRows.length === 1 ? "y" : "ies"
-        }</div>
+        <div class="section-count">${summary.categoryRows.length} active categor${summary.categoryRows.length === 1 ? "y" : "ies"}</div>
       </div>
       <table>
-        <thead>
-          <tr>
-            <th>Category</th>
-            <th class="num">Budget</th>
-            <th class="num">Spent</th>
-            <th class="num">Share</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${categoryRowsHtml}
-        </tbody>
+        <thead><tr><th>Category</th><th class="num">Budget</th><th class="num">Spent</th><th class="num">Share</th></tr></thead>
+        <tbody>${categoryRowsHtml}</tbody>
       </table>
     </div>
 
-    <!-- Complete Transaction History -->
     <div class="section-card">
       <div class="section-header">
         <div class="section-title">Transaction History</div>
-        <div class="section-count">${summary.transactions.length} record${
-          summary.transactions.length === 1 ? "" : "s"
-        }</div>
+        <div class="section-count">${summary.transactions.length} record${summary.transactions.length === 1 ? "" : "s"}</div>
       </div>
       <table>
-        <thead>
-          <tr>
-            <th>Date</th>
-            <th>Description</th>
-            <th>Category</th>
-            <th class="num">Amount</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${transactionRowsHtml}
-        </tbody>
+        <thead><tr><th>Date</th><th>Description</th><th>Category</th><th class="num">Amount</th></tr></thead>
+        <tbody>${transactionRowsHtml}</tbody>
       </table>
     </div>
 
-    <div class="footer">
-      Student Budget Guardian • Plan. Track. Stay on Budget.
-    </div>
+    <div class="footer">Student Budget Guardian • Plan. Track. Stay on Budget.</div>
   </div>
 </body>
 </html>`;
 };
 
-/**
- * Opens the native print / PDF preview dialog for the selected month's report.
- */
 export const previewMonthlyReportPdf = async (
   params: MonthlyReportParams,
 ): Promise<void> => {
@@ -827,18 +517,6 @@ export const previewMonthlyReportPdf = async (
   await Print.printAsync({ html });
 };
 
-const base64ToUint8Array = (base64: string): Uint8Array => {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes;
-};
-
-/**
- * Generates a PDF file for the selected month and opens the native share/download sheet.
- */
 export const exportAndShareMonthlyReportPdf = async (
   params: MonthlyReportParams,
 ): Promise<string> => {
@@ -853,20 +531,21 @@ export const exportAndShareMonthlyReportPdf = async (
 
   let shareUri = uri;
 
-  // Write the PDF bytes into the app's scoped document directory so ExpoSharing
-  // always has READ permission in both Expo Go and production APKs.
+  // Write to document directory using FileSystem legacy API
   if (base64) {
     try {
-      const { File, Paths } = await import("expo-file-system");
-      const targetFile = new File(Paths.document, fileName);
-      if (targetFile.exists) {
-        targetFile.delete();
+      const FileSystem = await import("expo-file-system/legacy");
+      if (FileSystem.documentDirectory) {
+        const targetUri = FileSystem.documentDirectory + fileName;
+        const info = await FileSystem.getInfoAsync(targetUri);
+        if (info.exists) await FileSystem.deleteAsync(targetUri);
+        await FileSystem.writeAsStringAsync(targetUri, base64, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        shareUri = targetUri;
       }
-      targetFile.create({ intermediates: true, overwrite: true });
-      targetFile.write(base64ToUint8Array(base64));
-      shareUri = targetFile.uri;
     } catch {
-      // Fall back to original Print URI if writing to document directory fails
+      // Fall back to original Print URI
     }
   }
 
@@ -887,7 +566,6 @@ export const exportAndShareMonthlyReportPdf = async (
       dialogTitle: `Share ${formatReportMonthLabel(params.month, params.year)} Report`,
     });
   } catch {
-    // Fallback to native system Print / Save-as-PDF sheet if Sharing is restricted
     await Print.printAsync({ html });
   }
 
