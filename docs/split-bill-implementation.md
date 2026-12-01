@@ -938,7 +938,82 @@ if (showSplitBill) {
 }
 ```
 
-4. **Add an entry point** (for example, a `"Split Bill"` row inside `SettingsScreen.tsx` or a quick-action button on `HomeScreen.tsx`) that sets `setShowSplitBill(true)` when pressed.
+4. **Pass `onOpenSplitBill` to `SettingsScreen`** at the bottom of `src/app/index.tsx`:
+
+```tsx
+  // 5. Settings Tab
+  return (
+    <SettingsScreen
+      activeTab={activeTab}
+      onTabPress={setActiveTab}
+      onOpenSplitBill={() => setShowSplitBill(true)}
+      onLoggedOut={() => {
+        setIsReplayingOnboarding(false);
+        setActiveTab('home');
+      }}
+    />
+  );
+```
+
+---
+
+## Step 9: Add `"Split Bill"` Entry Point in `SettingsScreen`
+
+> **Update this file:** `src/components/settings/SettingsScreen.tsx`
+
+1. **Import `Users`** from `lucide-react-native` at the top of `src/components/settings/SettingsScreen.tsx`:
+
+```tsx
+import {
+  Bell,
+  FileText,
+  HelpCircle,
+  Info,
+  LogOut,
+  Moon,
+  Settings as SettingsIcon,
+  Target,
+  Users,
+} from 'lucide-react-native';
+```
+
+2. **Add `onOpenSplitBill?: () => void;` to `SettingsScreenProps` and destructure it**:
+
+```tsx
+interface SettingsScreenProps {
+  activeTab: TabKey;
+  onTabPress: (tab: TabKey) => void;
+  onOpenSplitBill?: () => void;
+  onLoggedOut?: () => void;
+}
+
+export default function SettingsScreen({
+  activeTab,
+  onTabPress,
+  onOpenSplitBill,
+  onLoggedOut,
+}: SettingsScreenProps) {
+```
+
+3. **Add the `"Split Bill"` `SettingsItem`** inside the preferences group card (right after `Export Monthly Report`):
+
+```tsx
+          <SettingsItem
+            icon={<FileText size={19} color={colors.brightBlue} />}
+            iconBgColor={colors.badge.infoBg}
+            title="Export Monthly Report"
+            subtitle="Download or share PDF summary"
+            onPress={() => setIsExportReportVisible(true)}
+          />
+
+          <SettingsItem
+            icon={<Users size={19} color={colors.success} />}
+            iconBgColor={colors.badge.successBg}
+            title="Split Bill"
+            subtitle="Share expenses with friends"
+            onPress={() => onOpenSplitBill?.()}
+          />
+```
 
 ---
 
