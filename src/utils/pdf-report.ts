@@ -206,12 +206,24 @@ export const buildMonthlyReportSummary = ({
   };
 };
 
+const blobToDataUri = (blob: Blob): Promise<string | null> =>
+  new Promise((resolve) => {
+    try {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        resolve(typeof reader.result === "string" ? reader.result : null);
+      };
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    } catch {
+      resolve(null);
+    }
+  });
+
 const uint8ArrayToBase64 = (bytes: Uint8Array): string => {
   let binary = "";
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    const chunk = bytes.subarray(i, i + chunkSize);
-    binary += String.fromCharCode(...chunk);
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
   }
   return btoa(binary);
 };
@@ -221,7 +233,13 @@ const getAppLogoDataUri = async (): Promise<string | null> => {
 
   try {
     const resolved = Image.resolveAssetSource?.(IMAGES.appLogo);
-    if (resolved?.uri) candidateUris.push(resolved.uri);
+    if (resolved?.uri) {
+      candidateUris.push(resolved.uri);
+      // In Android release builds, resolveAssetSource returns a bare drawable name
+      if (!resolved.uri.includes("://")) {
+        candidateUris.push(`file:///android_res/drawable/${resolved.uri}.png`);
+      }
+    }
   } catch {
     // ignore
   }
@@ -256,25 +274,29 @@ const getAppLogoDataUri = async (): Promise<string | null> => {
     if (uri.startsWith("http://") || uri.startsWith("https://")) {
       try {
         const FileSystem = await import("expo-file-system/legacy");
-        const cachedUri =
-          (FileSystem.cacheDirectory ?? "") + "sbg_report_logo.png";
-        const info = await FileSystem.getInfoAsync(cachedUri);
-        if (info.exists) await FileSystem.deleteAsync(cachedUri);
-        await FileSystem.downloadAsync(uri, cachedUri);
-        const base64 = await FileSystem.readAsStringAsync(cachedUri, {
-          encoding: FileSystem.EncodingType.Base64,
-        });
-        if (base64) return `data:image/png;base64,${base64}`;
+        if (FileSystem.cacheDirectory) {
+          const cachedUri = FileSystem.cacheDirectory + "sbg_report_logo.png";
+          const info = await FileSystem.getInfoAsync(cachedUri);
+          if (info.exists) await FileSystem.deleteAsync(cachedUri);
+          await FileSystem.downloadAsync(uri, cachedUri);
+          const base64 = await FileSystem.readAsStringAsync(cachedUri, {
+            encoding: FileSystem.EncodingType.Base64,
+          });
+          if (base64) return `data:image/png;base64,${base64}`;
+        }
       } catch {
         // try next
       }
     }
   }
 
-  // 3. Fallback: fetch arrayBuffer
+  // 3. Fallback: fetch blob via FileReader (safe on Hermes, no stack overflow)
   for (const uri of candidateUris) {
     try {
       const response = await fetch(uri);
+      const blob = await response.blob();
+      const dataUri = await blobToDataUri(blob);
+      if (dataUri) return dataUri;
       const buffer = await response.arrayBuffer();
       const base64 = uint8ArrayToBase64(new Uint8Array(buffer));
       if (base64) return `data:image/png;base64,${base64}`;
